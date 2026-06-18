@@ -404,25 +404,34 @@ def test_environment_variables(
     no_overrides_win = session.windows[0]
     pane = no_overrides_win.panes[0]
     pane.send_keys("echo $FOO")
-    assert pane.capture_pane()[1] == "SESSION"
+
+    def make_echoed_ev_pred(expected: str) -> t.Callable[[], bool]:
+        def pred() -> bool:
+            return bool(
+                (out := pane.capture_pane()) and len(out) > 1 and out[1] == expected
+            )
+
+        return pred
+
+    assert retry_until(make_echoed_ev_pred("SESSION"))
 
     window_overrides_win = session.windows[1]
     pane = window_overrides_win.panes[0]
     pane.send_keys("echo $FOO")
-    assert pane.capture_pane()[1] == "WINDOW"
+    assert retry_until(make_echoed_ev_pred("WINDOW"))
 
     pane_overrides_win = session.windows[2]
     pane = pane_overrides_win.panes[0]
     pane.send_keys("echo $FOO")
-    assert pane.capture_pane()[1] == "PANE"
+    assert retry_until(make_echoed_ev_pred("PANE"))
 
     both_overrides_win = session.windows[3]
     pane = both_overrides_win.panes[0]
     pane.send_keys("echo $FOO")
-    assert pane.capture_pane()[1] == "WINDOW"
+    assert retry_until(make_echoed_ev_pred("WINDOW"))
     pane = both_overrides_win.panes[1]
     pane.send_keys("echo $FOO")
-    assert pane.capture_pane()[1] == "PANE"
+    assert retry_until(make_echoed_ev_pred("PANE"))
 
 
 def test_automatic_rename_option(
