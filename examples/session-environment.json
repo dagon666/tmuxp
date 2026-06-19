@@ -14,7 +14,10 @@
     {
       "environment": {
         "DJANGO_SETTINGS_MODULE": "my_app.settings.local",
-        "SERVER_PORT": "8010"
+        "SERVER_PORT": "8010",
+        "API_TOKEN": {
+          "shell_command": "echo this_token_is_obtained_from_password_manager"
+        }
       },
       "panes": [
         "./manage.py runserver 0.0.0.0:${SERVER_PORT}",

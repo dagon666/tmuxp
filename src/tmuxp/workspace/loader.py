@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import pathlib
+import subprocess
 import typing as t
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,38 @@ def expandshell(value: str) -> str:
         value with shell variables expanded
     """
     return os.path.expandvars(os.path.expanduser(value))  # NOQA: PTH111
+
+
+def evaluate_env_value(val: str | dict[str, t.Any]) -> str:
+    cmd_key = "shell_command"
+    if isinstance(val, dict) and cmd_key in val:
+        timeout = val.get("timeout", None)
+        cmd = expandshell(val[cmd_key])
+        try:
+            p = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                shell=True,
+                encoding="utf-8",
+            )
+            exit_code = p.wait(timeout=timeout)
+            pstdout, pstderr = p.communicate()
+
+            if exit_code != 0:
+                logger.error(
+                    f"Command '{cmd}' terminated with exit code {exit_code}: {pstderr}"
+                )
+            else:
+                return pstdout.strip()
+
+        except Exception as e:
+            logger.error(f"Command failed {cmd}: {e}")
+
+    elif isinstance(val, str):
+        return expandshell(val)
+
+    return ""
 
 
 def expand_cmd(p: dict[str, t.Any]) -> dict[str, t.Any]:
@@ -117,7 +150,7 @@ def expand(
     if "environment" in workspace_dict:
         for key in workspace_dict["environment"]:
             val = workspace_dict["environment"][key]
-            val = expandshell(val)
+            val = evaluate_env_value(val)
             if any(val.startswith(a) for a in [".", "./"]):
                 val = str(cwd / val)
             workspace_dict["environment"][key] = val

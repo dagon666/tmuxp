@@ -434,6 +434,58 @@ def test_environment_variables(
     assert retry_until(make_echoed_ev_pred("PANE"))
 
 
+def test_environment_variables_with_cmds(
+    session: Session,
+) -> None:
+    """Test setting env vars obtained through cmd execution in tmux."""
+    workspace = ConfigReader._from_file(
+        test_utils.get_workspace_file(
+            "workspace/builder/environment_vars_with_cmds.yaml"
+        ),
+    )
+    workspace = loader.expand(workspace)
+
+    builder = WorkspaceBuilder(session_config=workspace, server=session.server)
+    builder.build(session)
+    # Give slow shells some time to settle as otherwise tests might fail.
+    time.sleep(0.3)
+
+    assert session.getenv("FOO") == "CMD_SESSION"
+    assert session.getenv("PATH") == "/tmp"
+
+    no_overrides_win = session.windows[0]
+    pane = no_overrides_win.panes[0]
+    pane.send_keys("echo $FOO")
+
+    def make_echoed_ev_pred(expected: str) -> t.Callable[[], bool]:
+        def pred() -> bool:
+            return bool(
+                (out := pane.capture_pane()) and len(out) > 1 and out[1] == expected
+            )
+
+        return pred
+
+    assert retry_until(make_echoed_ev_pred("CMD_SESSION"))
+
+    window_overrides_win = session.windows[1]
+    pane = window_overrides_win.panes[0]
+    pane.send_keys("echo $FOO")
+    assert retry_until(make_echoed_ev_pred("CMD_WINDOW"))
+
+    pane_overrides_win = session.windows[2]
+    pane = pane_overrides_win.panes[0]
+    pane.send_keys("echo $FOO")
+    assert retry_until(make_echoed_ev_pred("CMD_PANE"))
+
+    both_overrides_win = session.windows[3]
+    pane = both_overrides_win.panes[0]
+    pane.send_keys("echo $FOO")
+    assert retry_until(make_echoed_ev_pred("CMD_WINDOW"))
+    pane = both_overrides_win.panes[1]
+    pane.send_keys("echo $FOO")
+    assert retry_until(make_echoed_ev_pred("CMD_PANE"))
+
+
 def test_automatic_rename_option(
     server: Server,
     monkeypatch: pytest.MonkeyPatch,
